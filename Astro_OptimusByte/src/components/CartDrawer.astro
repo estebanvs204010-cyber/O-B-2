@@ -86,6 +86,14 @@ const esCliente = autenticado && rol === "Cliente";
         <span>Pago 100% seguro con <strong>Wompi Bancolombia</strong></span>
       </div>
 
+      <a
+        href="/checkout"
+        class="ob-btn-checkout"
+        style="text-decoration:none; margin-bottom:8px; background:#0d1526; border:1px solid #2f6fed;"
+      >
+        <span>Ir a Pantalla de Checkout Completa</span>
+      </a>
+
       <button
         id="obBtnCheckoutWompi"
         class="ob-btn-checkout"
@@ -704,9 +712,9 @@ const esCliente = autenticado && rol === "Cliente";
       }
 
       if (resultado.success) {
-        window.location.href = `/cliente/pagos?referencia=${encodeURIComponent(resultado.referencia || "")}`;
+        window.location.href = `/pago-respuesta?reference=${encodeURIComponent(resultado.referencia || "")}`;
       } else if (resultado.status === "PENDING") {
-        window.location.href = `/cliente/pagos?referencia=${encodeURIComponent(resultado.referencia || "")}`;
+        window.location.href = `/pago-respuesta?reference=${encodeURIComponent(resultado.referencia || "")}`;
       } else if (resultado.status === "CLOSED") {
         abrirDrawer();
         if (alertEl) {

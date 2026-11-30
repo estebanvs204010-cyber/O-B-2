@@ -339,7 +339,7 @@ export async function procesarPagoConWompi(
         signature: {
           integrity: sesion.firmaIntegridad,
         },
-        redirectUrl: `${window.location.origin}/cliente/pagos?referencia=${encodeURIComponent(sesion.referencia)}`,
+        redirectUrl: `${window.location.origin}/pago-respuesta?reference=${encodeURIComponent(sesion.referencia)}`,
         customerData: {
           email: sesion.cliente.correo,
           fullName: sesion.cliente.nombre,

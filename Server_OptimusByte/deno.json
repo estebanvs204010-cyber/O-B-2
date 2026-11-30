@@ -1,6 +1,7 @@
 {
   "tasks": {
-    "dev": "deno run --watch --allow-net --allow-env --allow-read --allow-write app.ts"
+    "dev": "deno run --watch --allow-net --allow-env --allow-read --allow-write app.ts",
+    "server": "deno run --watch --allow-net --allow-env --allow-read --allow-write src/server.ts"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@1",

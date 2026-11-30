@@ -350,11 +350,19 @@ export const PostVerificarPago = async (ctx: Context) => {
           );
           if (Array.isArray(detalles)) {
             for (const d of detalles) {
+<<<<<<< HEAD
               const repRows = await conn.query(
                 `SELECT stock_actual FROM repuestos WHERE id_repuesto = ? FOR UPDATE`,
                 [d.id_repuesto],
               ) as any[];
               const rep = Array.isArray(repRows) ? repRows[0] : undefined;
+=======
+              const resReps = await conn.query(
+                `SELECT stock_actual FROM repuestos WHERE id_repuesto = ? FOR UPDATE`,
+                [d.id_repuesto],
+              );
+              const rep = Array.isArray(resReps) ? resReps[0] : undefined;
+>>>>>>> 428097feead3b5d84ba87584e44b0c40dda57679
               const stockPrev = Number(rep?.stock_actual ?? 0);
               await conn.execute(
                 `UPDATE repuestos SET stock_actual = stock_actual + ? WHERE id_repuesto = ?`,
@@ -431,11 +439,19 @@ export const PostVerificarPago = async (ctx: Context) => {
 
               if (Array.isArray(detalles)) {
                 for (const d of detalles) {
+<<<<<<< HEAD
                   const repRows = await conn.query(
                     `SELECT stock_actual FROM repuestos WHERE id_repuesto = ? FOR UPDATE`,
                     [d.id_repuesto],
                   ) as any[];
                   const rep = Array.isArray(repRows) ? repRows[0] : undefined;
+=======
+                  const filasRep = await conn.query(
+                    `SELECT stock_actual FROM repuestos WHERE id_repuesto = ? FOR UPDATE`,
+                    [d.id_repuesto],
+                  );
+                  const rep = Array.isArray(filasRep) ? filasRep[0] : undefined;
+>>>>>>> 428097feead3b5d84ba87584e44b0c40dda57679
                   const stockPrev = Number(rep?.stock_actual ?? 0);
 
                   await conn.execute(
