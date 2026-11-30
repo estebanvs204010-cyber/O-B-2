@@ -15,17 +15,41 @@ import { RepuestoRouter } from "./Routes/repuestoRoutes.ts";
 import { AdminOrdenRouter } from "./Routes/adminOrdenRoutes.ts";
 import { PedidoRepuestoRouter } from "./Routes/pedidoRepuestoRoutes.ts";
 import { WompiRouter } from "./Routes/wompiRoutes.ts";
+import { PaymentsRouter } from "./src/routes/payments.routes.ts";
 
 const app = new Application();
 
+const frontendUrl = Deno.env.get("FRONTEND_URL") || "http://localhost:4321";
+
 app.use(
   oakCors({
-    origin: "http://localhost:4321",
+    origin: (requestOrigin) => {
+      if (!requestOrigin) return "*";
+      const allowed = [
+        frontendUrl,
+        "http://localhost:4321",
+        "http://127.0.0.1:4321",
+        "http://localhost:3000",
+      ];
+      if (allowed.includes(requestOrigin) || requestOrigin.startsWith("http://localhost:")) {
+        return requestOrigin;
+      }
+      return "*";
+    },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "x-event-checksum",
+      "Accept",
+      "X-Requested-With",
+    ],
   }),
 );
 
 const routes = [
+  PaymentsRouter,
   AuthRouter,
   ClienteRouter,
   ClientePortalRouter,
@@ -49,7 +73,8 @@ routes.forEach((router) => {
   app.use(router.allowedMethods());
 });
 
-const PORT = 8002;
+const portEnv = Deno.env.get("PORT");
+const PORT = portEnv ? Number(portEnv) : 8002;
 
 console.log(
   `Servidor OptimusByte sistema corriendo en http://localhost:${PORT}`,

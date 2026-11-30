@@ -1,7 +1,10 @@
 import type { APIRoute } from "astro";
 import { getTokenSRR } from "../../utils/auth";
 
-const DENO_API_URL = "http://127.0.0.1:8002";
+const DENO_API_URL =
+  process.env.API_URL ||
+  import.meta.env.PUBLIC_API_URL ||
+  "http://127.0.0.1:8002";
 
 async function reenviar({ params, request, cookies }: { params: { path?: string }; request: Request; cookies: any }) {
   const token = getTokenSRR(cookies);
