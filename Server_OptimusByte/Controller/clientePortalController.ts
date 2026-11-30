@@ -1,6 +1,11 @@
 import { Context } from "../Dependencies/dependencias.ts";
 import { conexion } from "../Model/conexion.ts";
 import { Vehiculo } from "../Model/vehiculoModel.ts";
+import { CitaModel } from "../Model/citaModel.ts";
+import { combinarFechaHora } from "../Helpers/horarioAtencion.ts";
+
+const citaModel = new CitaModel();
+const SEPARADOR_OBSERVACIONES_CITA = "\nObservaciones: ";
 
 interface UsuarioJwt {
   sub?: string;
@@ -351,18 +356,18 @@ export const GetMisVehiculos = async (ctx: Context) => {
 
 // GET /api/cliente/mis-ordenes — solo devuelve órdenes de vehículos del usuario autenticado.
 export const GetMisOrdenes = async (ctx: Context) => {
-    const { response } = ctx;
-    const idUsuario = obtenerIdUsuario(ctx);
+  const { response } = ctx;
+  const idUsuario = obtenerIdUsuario(ctx);
 
-    if (!idUsuario) {
-        response.status = 401;
-        response.body = { success: false, message: "Usuario no autenticado" };
-        return;
-    }
+  if (!idUsuario) {
+    response.status = 401;
+    response.body = { success: false, message: "Usuario no autenticado" };
+    return;
+  }
 
-    try {
-        const ordenes = await conexion.query(
-            `SELECT o.id_orden, o.estado, o.tipo_servicio, o.descripcion_problema,
+  try {
+    const ordenes = await conexion.query(
+      `SELECT o.id_orden, o.estado, o.tipo_servicio, o.descripcion_problema,
                     o.diagnostico, o.km_ingreso, o.fecha_apertura,
                     o.fecha_entrega_estimada, o.fecha_cierre,
                     v.id_vehiculo, v.placa, v.marca, v.modelo,
@@ -373,16 +378,16 @@ export const GetMisOrdenes = async (ctx: Context) => {
              LEFT JOIN usuarios mecanico ON mecanico.id_usuario = o.id_mecanico
              WHERE c.id_usuario = ? AND c.activo = 1 AND v.activo = 1
              ORDER BY o.fecha_apertura DESC, o.id_orden DESC`,
-            [idUsuario],
-        );
+      [idUsuario],
+    );
 
-        response.status = 200;
-        response.body = { success: true, data: ordenes };
-    } catch (error) {
-        console.error(error);
-        response.status = 500;
-        response.body = { success: false, message: "No se pudieron cargar tus órdenes" };
-    }
+    response.status = 200;
+    response.body = { success: true, data: ordenes };
+  } catch (error) {
+    console.error(error);
+    response.status = 500;
+    response.body = { success: false, message: "No se pudieron cargar tus órdenes" };
+  }
 };
 
 // POST /api/cliente/mis-vehiculos
@@ -457,7 +462,7 @@ export const PostRegistrarMiVehiculo = async (
         : undefined,
       km_actuales:
         body.km_actuales === undefined ||
-        body.km_actuales === ""
+          body.km_actuales === ""
           ? 0
           : Number(body.km_actuales),
     });
@@ -566,6 +571,11 @@ export const PostSolicitarCita = async (ctx: Context) => {
 
   try {
     const body = await request.body.json();
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      response.status = 400;
+      response.body = { success: false, message: "Los datos de la cita no son válidos" };
+      return;
+    }
 
     for (const campo of [
       "id_vehiculo",
@@ -609,9 +619,21 @@ export const PostSolicitarCita = async (ctx: Context) => {
     const fechaCita = String(body.fecha_cita);
     const horaCita = String(body.hora_cita);
     const servicio = String(body.servicio).trim();
-    const observaciones = body.observaciones
-      ? String(body.observaciones).trim()
-      : null;
+    const observaciones = typeof body.observaciones === "string"
+      ? body.observaciones.trim()
+      : "";
+
+    if (
+      !Number.isSafeInteger(idVehiculo) || idVehiculo < 1 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(fechaCita) ||
+      !/^\d{2}:\d{2}$/.test(horaCita) ||
+      !servicio || servicio.length > 160 ||
+      observaciones.length > 1000
+    ) {
+      response.status = 400;
+      response.body = { success: false, message: "Los datos de la cita no son válidos" };
+      return;
+    }
 
     const [vehiculo] = await conexion.query(
       `SELECT id_vehiculo
@@ -665,12 +687,9 @@ export const PostSolicitarCita = async (ctx: Context) => {
       [fechaHoraSql],
     );
 
-    if (citaExistente) {
+    if (!resultado.success) {
       response.status = 400;
-      response.body = {
-        success: false,
-        message: "Ese horario ya está ocupado",
-      };
+      response.body = resultado;
       return;
     }
 
@@ -694,9 +713,9 @@ export const PostSolicitarCita = async (ctx: Context) => {
     response.status = 201;
     response.body = {
       success: true,
-      message: "Cita solicitada correctamente",
+      message: resultado.message,
       data: {
-        id_cita: resultado.lastInsertId,
+        id_cita: resultado.id_cita,
       },
     };
   } catch (error) {

@@ -1,0 +1,951 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+---
+
+<AdminLayout title="Facturación" active="facturacion">
+  <section class="admin-page-header">
+    <div>
+      <p class="eyebrow">Gestión financiera</p>
+      <h2>Facturación</h2>
+      <span>Control de comprobantes de pago, órdenes de servicio y liquidaciones del taller.</span>
+    </div>
+    <div class="admin-page-actions">
+      <button id="btnRecargarFacturas" class="btn btn-outline" type="button">
+        Recargar
+      </button>
+      <button id="btnNuevaFactura" class="btn btn-primary" type="button">
+        + Nueva factura
+      </button>
+    </div>
+  </section>
+
+  <!-- Métricas idénticas al estilo de repuestos -->
+  <section class="ordenes-resumen repuestos-resumen" aria-label="Resumen de facturación">
+    <article class="ordenes-metrica">
+      <span>Total recaudado</span>
+      <strong id="metricaTotalRecaudado">$0</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Facturas pagadas</span>
+      <strong id="metricaPagadas">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Facturas pendientes</span>
+      <strong id="metricaPendientes">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Anuladas</span>
+      <strong id="metricaAnuladas">—</strong>
+    </article>
+  </section>
+
+  <!-- Panel principal idéntico a repuestos -->
+  <section class="admin-panel repuestos-panel">
+    <div class="repuestos-toolbar">
+      <label class="sr-only" for="buscarFacturas">Buscar facturas</label>
+      <input
+        id="buscarFacturas"
+        class="ordenes-search"
+        type="search"
+        placeholder="Buscar por # factura, orden, placa, cliente o método de pago…"
+      />
+      <div class="repuestos-filtros" role="group" aria-label="Filtrar facturas">
+        <button class="repuesto-filtro active" type="button" data-filtro="">Todas</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Pagada">Pagadas</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Pendiente">Pendientes</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Anulada">Anuladas</button>
+      </div>
+    </div>
+    <div id="facturasContenido" class="ordenes-table-wrap" aria-live="polite">
+      <p class="loading">Cargando facturación…</p>
+    </div>
+  </section>
+
+  <!-- Modal para emitir / editar factura -->
+  <dialog id="modalFactura" class="repuesto-dialog">
+    <form id="formFactura" class="cliente-form">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Gestión de cobro</p>
+          <h2 id="tituloModalFactura">Nueva factura</h2>
+        </div>
+        <button id="cerrarModalFactura" class="modal-close" type="button" aria-label="Cerrar">
+          &#10005;
+        </button>
+      </div>
+
+      <input id="idFacturaEdicion" type="hidden" />
+
+      <div class="field" id="grupoTipoFactura">
+        <label for="tipoFactura">Tipo de factura *</label>
+        <select id="tipoFactura" required>
+          <option value="orden">Orden de trabajo</option>
+          <option value="repuestos">Venta de repuestos</option>
+        </select>
+      </div>
+
+      <div class="field" id="grupoSelectOrden">
+        <label for="selectOrdenFactura">Orden de trabajo a liquidar *</label>
+        <select id="selectOrdenFactura" required>
+          <option value="">Selecciona una orden de trabajo...</option>
+        </select>
+        <small class="repuesto-ayuda">Solo se muestran órdenes activas o finalizadas sin factura previa.</small>
+      </div>
+
+      <div class="field" id="grupoClienteFactura" hidden>
+        <label for="selectClienteFactura">Cliente</label>
+        <select id="selectClienteFactura">
+          <option value="">Consumidor final / sin registrar</option>
+        </select>
+        <small class="repuesto-ayuda">Puedes asociar la venta a un cliente registrado.</small>
+      </div>
+
+      <div class="field" id="grupoRepuestosFactura" hidden>
+        <label>Repuestos vendidos *</label>
+        <div id="lineasRepuestosFactura" aria-live="polite"></div>
+        <button id="btnAgregarRepuestoFactura" class="btn btn-outline" type="button">
+          + Agregar repuesto
+        </button>
+        <small class="repuesto-ayuda">Los precios del catálogo incluyen IVA (19%); al guardar se actualiza el inventario.</small>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label id="labelSubtotalFactura" for="subtotalFactura">Subtotal (COP) *</label>
+          <input id="subtotalFactura" type="number" min="0" step="0.01" placeholder="0" required />
+        </div>
+        <div class="field">
+          <label id="labelIvaFactura" for="ivaFactura">IVA 19% (COP)</label>
+          <input id="ivaFactura" type="number" min="0" step="0.01" placeholder="0" readonly />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="totalFactura">Total a pagar (COP)</label>
+          <input id="totalFactura" type="text" readonly style="font-weight:700; color:#1e4bb3; background:#f1f5f9;" />
+        </div>
+        <div class="field">
+          <label for="metodoPagoFactura">Método de pago *</label>
+          <select id="metodoPagoFactura" required>
+            <option value="Efectivo">Efectivo</option>
+            <option value="Tarjeta Débito">Tarjeta Débito</option>
+            <option value="Tarjeta Crédito">Tarjeta Crédito</option>
+            <option value="Transferencia Bancaria">Transferencia Bancaria</option>
+            <option value="Wompi">Wompi (En línea)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="estadoPagoFactura">Estado del pago *</label>
+        <select id="estadoPagoFactura" required>
+          <option value="Pendiente">Pendiente de cobro</option>
+          <option value="Pagada">Pagada (Confirmada)</option>
+        </select>
+      </div>
+
+      <div id="grupoMotivoAnulacion" class="field" style="display:none;">
+        <label for="motivoAnulacion">Motivo de anulación</label>
+        <textarea id="motivoAnulacion" rows="2" maxlength="300" placeholder="Indica por qué se anula esta factura..."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button id="cancelarModalFactura" class="btn btn-outline" type="button">Cancelar</button>
+        <button id="btnGuardarFactura" class="btn btn-primary" type="submit">Guardar factura</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Detalle / Imprimir Comprobante -->
+  <dialog id="modalDetalleFactura" class="repuesto-dialog" style="max-width: 650px;">
+    <div class="cliente-form" style="padding: 24px;">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Comprobante oficial</p>
+          <h2 id="detalleTituloFactura">Factura #—</h2>
+        </div>
+        <button id="cerrarDetalleFactura" class="modal-close" type="button" aria-label="Cerrar">
+          &#10005;
+        </button>
+      </div>
+
+      <div id="cuerpoComprobante" style="margin: 16px 0; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:20px;">
+        <!-- Llenado dinámicamente -->
+      </div>
+
+      <div class="modal-actions" style="justify-content: space-between;">
+        <button id="btnImprimirFactura" class="btn btn-outline" type="button">
+          🖨️ Imprimir / Guardar PDF
+        </button>
+        <button id="btnCerrarDetalle" class="btn btn-primary" type="button">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </dialog>
+</AdminLayout>
+
+<script>
+  import { apiFetch } from "../../lib/api";
+  import { notificarExito, notificarError } from "../../lib/toast";
+
+  interface FacturaItem {
+    id_factura: number;
+    id_orden: number | null;
+    referencia?: string | null;
+    subtotal: number;
+    iva: number;
+    total: number;
+    estado_pago: "Pagada" | "Pendiente" | "Anulada";
+    metodo_pago: string | null;
+    motivo_anulacion: string | null;
+    fecha_emision: string;
+    fecha_pago: string | null;
+    tipo_servicio?: string;
+    placa?: string;
+    marca?: string;
+    modelo?: string;
+    cliente_nombre?: string;
+    cliente_telefono?: string;
+  }
+
+  interface OrdenDisponible {
+    id_orden: number;
+    tipo_servicio: string;
+    placa: string;
+    marca: string;
+    modelo: string;
+    cliente_nombre: string;
+  }
+
+  interface ClienteDisponible {
+    id_cliente: number;
+    nombre_completo: string;
+  }
+
+  interface RepuestoDisponible {
+    id_repuesto: number;
+    referencia: string;
+    nombre: string;
+    precio_unitario: number;
+    stock_actual: number;
+    stock_reservado: number;
+  }
+
+  interface LineaRepuestoFactura {
+    contenedor: HTMLDivElement;
+    select: HTMLSelectElement;
+    cantidad: HTMLInputElement;
+    importe: HTMLElement;
+  }
+
+  const formatoCOP = new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  });
+
+  let facturasLista: FacturaItem[] = [];
+  let ordenesDisponibles: OrdenDisponible[] = [];
+  let repuestosDisponibles: RepuestoDisponible[] = [];
+  let lineasRepuestoFactura: LineaRepuestoFactura[] = [];
+  let siguienteIdLineaRepuesto = 0;
+  let filtroEstadoActual = "";
+
+  // Elementos DOM
+  const contenedor = document.getElementById("facturasContenido")!;
+  const inputBuscar = document.getElementById("buscarFacturas") as HTMLInputElement;
+  const btnRecargar = document.getElementById("btnRecargarFacturas") as HTMLButtonElement;
+  const btnNueva = document.getElementById("btnNuevaFactura") as HTMLButtonElement;
+
+  const metricaRecaudado = document.getElementById("metricaTotalRecaudado")!;
+  const metricaPagadas = document.getElementById("metricaPagadas")!;
+  const metricaPendientes = document.getElementById("metricaPendientes")!;
+  const metricaAnuladas = document.getElementById("metricaAnuladas")!;
+
+  const modalFactura = document.getElementById("modalFactura") as HTMLDialogElement;
+  const formFactura = document.getElementById("formFactura") as HTMLFormElement;
+  const tituloModal = document.getElementById("tituloModalFactura")!;
+  const cerrarModal = document.getElementById("cerrarModalFactura") as HTMLButtonElement;
+  const cancelarModal = document.getElementById("cancelarModalFactura") as HTMLButtonElement;
+
+  const idEdicion = document.getElementById("idFacturaEdicion") as HTMLInputElement;
+  const grupoTipoFactura = document.getElementById("grupoTipoFactura") as HTMLElement;
+  const selectTipoFactura = document.getElementById("tipoFactura") as HTMLSelectElement;
+  const selectOrden = document.getElementById("selectOrdenFactura") as HTMLSelectElement;
+  const grupoSelectOrden = document.getElementById("grupoSelectOrden") as HTMLElement;
+  const grupoClienteFactura = document.getElementById("grupoClienteFactura") as HTMLElement;
+  const selectClienteFactura = document.getElementById("selectClienteFactura") as HTMLSelectElement;
+  const grupoRepuestosFactura = document.getElementById("grupoRepuestosFactura") as HTMLElement;
+  const lineasRepuestosContenedor = document.getElementById("lineasRepuestosFactura") as HTMLElement;
+  const btnAgregarRepuesto = document.getElementById("btnAgregarRepuestoFactura") as HTMLButtonElement;
+  const inputSubtotal = document.getElementById("subtotalFactura") as HTMLInputElement;
+  const inputIva = document.getElementById("ivaFactura") as HTMLInputElement;
+  const inputTotal = document.getElementById("totalFactura") as HTMLInputElement;
+  const labelSubtotal = document.getElementById("labelSubtotalFactura") as HTMLLabelElement;
+  const labelIva = document.getElementById("labelIvaFactura") as HTMLLabelElement;
+  const selectMetodo = document.getElementById("metodoPagoFactura") as HTMLSelectElement;
+  const selectEstado = document.getElementById("estadoPagoFactura") as HTMLSelectElement;
+  const btnGuardar = document.getElementById("btnGuardarFactura") as HTMLButtonElement;
+  const grupoAnulacion = document.getElementById("grupoMotivoAnulacion") as HTMLElement;
+  const textareaMotivo = document.getElementById("motivoAnulacion") as HTMLTextAreaElement;
+
+  const modalDetalle = document.getElementById("modalDetalleFactura") as HTMLDialogElement;
+  const cerrarDetalle = document.getElementById("cerrarDetalleFactura") as HTMLButtonElement;
+  const btnCerrarDetalle = document.getElementById("btnCerrarDetalle") as HTMLButtonElement;
+  const btnImprimir = document.getElementById("btnImprimirFactura") as HTMLButtonElement;
+  const cuerpoComprobante = document.getElementById("cuerpoComprobante")!;
+  const detalleTitulo = document.getElementById("detalleTituloFactura")!;
+
+  function recalcularTotalesOrden() {
+    const sub = Math.max(0, Number(inputSubtotal.value) || 0);
+    const iva = Math.round(sub * 0.19);
+    inputIva.value = String(iva);
+    inputTotal.value = formatoCOP.format(sub + iva);
+  }
+
+  function recalcularTotalesRepuestos() {
+    const totalCentavos = lineasRepuestoFactura.reduce((total, linea) => {
+      const repuesto = repuestosDisponibles.find(
+        (item) => item.id_repuesto === Number(linea.select.value),
+      );
+      const cantidad = Number(linea.cantidad.value);
+      if (!repuesto || !Number.isInteger(cantidad) || cantidad < 1) return total;
+      return total + Math.round(Number(repuesto.precio_unitario) * 100) * cantidad;
+    }, 0);
+    const ivaCentavos = Math.round(totalCentavos * 19 / 119);
+    const subtotalCentavos = totalCentavos - ivaCentavos;
+
+    inputSubtotal.value = (subtotalCentavos / 100).toFixed(2);
+    inputIva.value = (ivaCentavos / 100).toFixed(2);
+    inputTotal.value = formatoCOP.format(totalCentavos / 100);
+
+    lineasRepuestoFactura.forEach((linea) => {
+      const repuesto = repuestosDisponibles.find(
+        (item) => item.id_repuesto === Number(linea.select.value),
+      );
+      const cantidad = Number(linea.cantidad.value);
+      const importe = repuesto && Number.isInteger(cantidad) && cantidad > 0
+        ? Math.round(Number(repuesto.precio_unitario) * 100) * cantidad / 100
+        : 0;
+      linea.importe.textContent = `Disponible: ${
+        repuesto
+          ? Math.max(0, Number(repuesto.stock_actual) - Number(repuesto.stock_reservado))
+          : "—"
+      } · Importe: ${formatoCOP.format(importe)}`;
+    });
+  }
+
+  function cambiarTipoFactura() {
+    const esVentaRepuestos = selectTipoFactura.value === "repuestos";
+    grupoSelectOrden.hidden = esVentaRepuestos;
+    grupoClienteFactura.hidden = !esVentaRepuestos;
+    grupoRepuestosFactura.hidden = !esVentaRepuestos;
+    selectOrden.required = !esVentaRepuestos;
+    lineasRepuestoFactura.forEach((linea) => {
+      linea.select.disabled = !esVentaRepuestos;
+      linea.cantidad.disabled = !esVentaRepuestos;
+    });
+
+    inputSubtotal.readOnly = esVentaRepuestos;
+    labelSubtotal.textContent = esVentaRepuestos
+      ? "Subtotal antes de IVA (COP)"
+      : "Subtotal (COP) *";
+    labelIva.textContent = esVentaRepuestos
+      ? "IVA 19% incluido (COP)"
+      : "IVA 19% (COP)";
+
+    if (esVentaRepuestos) {
+      recalcularTotalesRepuestos();
+    } else {
+      recalcularTotalesOrden();
+    }
+  }
+
+  inputSubtotal.addEventListener("input", recalcularTotalesOrden);
+  selectTipoFactura.addEventListener("change", cambiarTipoFactura);
+
+  // Filtros botones
+  document.querySelectorAll<HTMLButtonElement>(".repuesto-filtro").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".repuesto-filtro").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      filtroEstadoActual = btn.dataset.filtro ?? "";
+      renderizarTabla();
+    });
+  });
+
+  inputBuscar.addEventListener("input", () => {
+    renderizarTabla();
+  });
+
+  function formatearFecha(iso?: string | null) {
+    if (!iso) return "—";
+    try {
+      const d = new Date(iso);
+      return d.toLocaleDateString("es-CO", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return iso;
+    }
+  }
+
+  function renderBadgeEstado(estado: string) {
+    if (estado === "Pagada") {
+      return `<span class="repuestos-badge available">✓ Pagada</span>`;
+    }
+    if (estado === "Pendiente") {
+      return `<span class="repuestos-badge low">⏳ Pendiente</span>`;
+    }
+    return `<span class="repuestos-badge out">✕ Anulada</span>`;
+  }
+
+  function renderizarTabla() {
+    const q = inputBuscar.value.trim().toLowerCase();
+    const filtradas = facturasLista.filter((f) => {
+      const coincideEstado = !filtroEstadoActual || f.estado_pago === filtroEstadoActual;
+      const coincideTexto =
+        !q ||
+        String(f.id_factura).includes(q) ||
+        (f.id_orden !== null && String(f.id_orden).includes(q)) ||
+        (f.referencia && f.referencia.toLowerCase().includes(q)) ||
+        (f.placa && f.placa.toLowerCase().includes(q)) ||
+        (f.cliente_nombre && f.cliente_nombre.toLowerCase().includes(q)) ||
+        (f.metodo_pago && f.metodo_pago.toLowerCase().includes(q));
+      return coincideEstado && coincideTexto;
+    });
+
+    if (filtradas.length === 0) {
+      contenedor.innerHTML = `
+        <div class="empty-state facturas-empty-state">
+          <div class="facturas-empty-icon">📄</div>
+          <p>No se encontraron facturas con los filtros seleccionados.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const filasHtml = filtradas
+      .map(
+        (f) => `
+        <tr>
+          <td class="ordenes-id">#FACT-${f.id_factura}</td>
+          <td>
+            <strong>${f.id_orden ? `OT-${f.id_orden}` : "Compra de repuestos"}</strong>
+            <small class="facturas-subtext">${f.id_orden ? f.tipo_servicio || "Servicio" : f.referencia || "Venta directa"}</small>
+          </td>
+          <td>
+            <strong>${f.cliente_nombre || "Cliente del taller"}</strong>
+            <small class="facturas-subtext">${f.cliente_telefono || ""}</small>
+          </td>
+          <td>
+            <strong class="facturas-plate">${f.placa || (f.id_orden ? "—" : "No aplica")}</strong>
+            <small class="facturas-subtext">${f.marca || ""} ${f.modelo || ""}</small>
+          </td>
+          <td>${formatearFecha(f.fecha_emision)}</td>
+          <td><strong>${formatoCOP.format(Number(f.total))}</strong></td>
+          <td>${f.metodo_pago || "Efectivo"}</td>
+          <td>${renderBadgeEstado(f.estado_pago)}</td>
+          <td class="repuestos-actions">
+            <div class="grid-actions facturas-actions">
+              <button class="grid-action-btn btn-ver-factura" data-id="${f.id_factura}" title="Ver detalle e imprimir">
+                👁️
+              </button>
+              ${
+                f.estado_pago !== "Anulada"
+                  ? `<button class="grid-action-btn btn-editar-factura" data-id="${f.id_factura}" title="Modificar estado / pago">✏️</button>`
+                  : ""
+              }
+              ${
+                f.estado_pago !== "Anulada"
+                  ? `<button class="grid-action-btn grid-action-btn--danger btn-anular-factura" data-id="${f.id_factura}" title="Anular factura">✕</button>`
+                  : ""
+              }
+            </div>
+          </td>
+        </tr>
+      `,
+      )
+      .join("");
+
+    contenedor.innerHTML = `
+      <table class="ordenes-table repuestos-table">
+        <thead>
+          <tr>
+            <th># Factura</th>
+            <th>Orden</th>
+            <th>Cliente</th>
+            <th>Vehículo</th>
+            <th>Fecha emisión</th>
+            <th>Total</th>
+            <th>Método</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filasHtml}
+        </tbody>
+      </table>
+    `;
+
+    // Event listeners
+    contenedor.querySelectorAll<HTMLButtonElement>(".btn-ver-factura").forEach((b) => {
+      b.addEventListener("click", () => verDetalleFactura(Number(b.dataset.id)));
+    });
+    contenedor.querySelectorAll<HTMLButtonElement>(".btn-editar-factura").forEach((b) => {
+      b.addEventListener("click", () => abrirEditarFactura(Number(b.dataset.id)));
+    });
+    contenedor.querySelectorAll<HTMLButtonElement>(".btn-anular-factura").forEach((b) => {
+      b.addEventListener("click", () => anularFactura(Number(b.dataset.id)));
+    });
+  }
+
+  async function cargarDatos() {
+    contenedor.innerHTML = `<p class="loading">Cargando facturación…</p>`;
+    try {
+      const resp = await apiFetch<any>("/api/facturas");
+      facturasLista = resp.data || [];
+      const res = resp.resumen || {};
+
+      metricaRecaudado.textContent = formatoCOP.format(res.totalRecaudado || 0);
+      metricaPagadas.textContent = String(res.pagadasCount || 0);
+      metricaPendientes.textContent = String(res.pendientesCount || 0);
+      metricaAnuladas.textContent = String(res.anuladasCount || 0);
+
+      renderizarTabla();
+    } catch (err: any) {
+      contenedor.innerHTML = `<p class="state-message state-error">${err?.message || "Error al cargar facturas"}</p>`;
+    }
+  }
+
+  async function cargarOrdenesParaFacturar() {
+    try {
+      const resp = await apiFetch<any>("/api/facturas/ordenes-disponibles");
+      ordenesDisponibles = resp.data || [];
+      selectOrden.replaceChildren(new Option("Selecciona una orden de trabajo...", ""));
+      ordenesDisponibles.forEach((o) => {
+        selectOrden.add(new Option(
+          `OT-#${o.id_orden} · ${o.placa} (${o.marca} ${o.modelo}) · Cliente: ${o.cliente_nombre}`,
+          String(o.id_orden),
+        ));
+      });
+    } catch (error: any) {
+      notificarError(error?.message || "No se pudieron cargar las órdenes disponibles.");
+    }
+  }
+
+  async function cargarClientesParaFacturar() {
+    try {
+      const resp = await apiFetch<ClienteDisponible[]>("/api/clientes");
+      selectClienteFactura.replaceChildren(
+        new Option("Consumidor final / sin registrar", ""),
+      );
+      (resp.data || []).forEach((cliente) => {
+        selectClienteFactura.add(new Option(
+          cliente.nombre_completo,
+          String(cliente.id_cliente),
+        ));
+      });
+    } catch (error: any) {
+      notificarError(error?.message || "No se pudieron cargar los clientes.");
+    }
+  }
+
+  async function cargarRepuestosParaFacturar() {
+    try {
+      const resp = await apiFetch<RepuestoDisponible[]>(
+        "/api/facturas/repuestos-disponibles",
+      );
+      repuestosDisponibles = (resp.data || []).map((repuesto) => ({
+        ...repuesto,
+        id_repuesto: Number(repuesto.id_repuesto),
+        precio_unitario: Number(repuesto.precio_unitario),
+        stock_actual: Number(repuesto.stock_actual),
+        stock_reservado: Number(repuesto.stock_reservado),
+      }));
+    } catch (error: any) {
+      notificarError(error?.message || "No se pudieron cargar los repuestos.");
+    }
+  }
+
+  function agregarLineaRepuesto() {
+    const disponibles = repuestosDisponibles.filter(
+      (repuesto) =>
+        Number(repuesto.stock_actual) - Number(repuesto.stock_reservado) > 0,
+    );
+    if (disponibles.length === 0) {
+      notificarError("No hay repuestos con stock disponible para facturar.");
+      return;
+    }
+
+    const fila = document.createElement("div");
+    fila.className = "field-row";
+    fila.style.alignItems = "end";
+
+    const campoRepuesto = document.createElement("div");
+    campoRepuesto.className = "field";
+    const etiquetaRepuesto = document.createElement("label");
+    etiquetaRepuesto.textContent = "Repuesto";
+    const select = document.createElement("select");
+    select.required = true;
+    select.add(new Option("Selecciona un repuesto...", ""));
+    disponibles.forEach((repuesto) => {
+      const stock = Number(repuesto.stock_actual) - Number(repuesto.stock_reservado);
+      select.add(new Option(
+        `${repuesto.nombre} · ${repuesto.referencia} · ${formatoCOP.format(Number(repuesto.precio_unitario))}`,
+        String(repuesto.id_repuesto),
+      ));
+      select.options[select.options.length - 1].dataset.stockDisponible = String(stock);
+    });
+    etiquetaRepuesto.htmlFor = `repuesto-factura-${siguienteIdLineaRepuesto++}`;
+    select.id = etiquetaRepuesto.htmlFor;
+    campoRepuesto.append(etiquetaRepuesto, select);
+
+    const campoCantidad = document.createElement("div");
+    campoCantidad.className = "field";
+    const etiquetaCantidad = document.createElement("label");
+    etiquetaCantidad.textContent = "Cantidad";
+    const controlesCantidad = document.createElement("div");
+    controlesCantidad.style.display = "flex";
+    controlesCantidad.style.gap = "8px";
+    const cantidad = document.createElement("input");
+    cantidad.type = "number";
+    cantidad.min = "1";
+    cantidad.step = "1";
+    cantidad.required = true;
+    cantidad.value = "1";
+    cantidad.disabled = true;
+    cantidad.style.flex = "1";
+    const quitar = document.createElement("button");
+    quitar.type = "button";
+    quitar.className = "btn btn-outline";
+    quitar.textContent = "Quitar";
+    const importe = document.createElement("small");
+    importe.className = "repuesto-ayuda";
+    importe.textContent = "Selecciona un repuesto.";
+    controlesCantidad.append(cantidad, quitar);
+    campoCantidad.append(etiquetaCantidad, controlesCantidad, importe);
+    fila.append(campoRepuesto, campoCantidad);
+    lineasRepuestosContenedor.append(fila);
+
+    const linea: LineaRepuestoFactura = { contenedor: fila, select, cantidad, importe };
+    lineasRepuestoFactura.push(linea);
+
+    select.addEventListener("change", () => {
+      const duplicado = lineasRepuestoFactura.some(
+        (otraLinea) => otraLinea !== linea && otraLinea.select.value === select.value,
+      );
+      if (select.value && duplicado) {
+        select.value = "";
+        notificarError("Ese repuesto ya está agregado. Ajusta la cantidad en su fila.");
+      }
+
+      const repuesto = repuestosDisponibles.find(
+        (item) => item.id_repuesto === Number(select.value),
+      );
+      const stock = repuesto
+        ? Number(repuesto.stock_actual) - Number(repuesto.stock_reservado)
+        : 0;
+      cantidad.disabled = !repuesto;
+      cantidad.value = repuesto ? "1" : "";
+      cantidad.max = String(stock);
+      recalcularTotalesRepuestos();
+    });
+    cantidad.addEventListener("input", recalcularTotalesRepuestos);
+    quitar.addEventListener("click", () => {
+      fila.remove();
+      lineasRepuestoFactura = lineasRepuestoFactura.filter((item) => item !== linea);
+      recalcularTotalesRepuestos();
+    });
+
+    cambiarTipoFactura();
+    select.focus();
+  }
+
+  function abrirNuevaFactura() {
+    formFactura.reset();
+    idEdicion.value = "";
+    tituloModal.textContent = "Nueva factura";
+    grupoTipoFactura.hidden = false;
+    selectTipoFactura.disabled = false;
+    selectTipoFactura.value = "orden";
+    grupoSelectOrden.hidden = false;
+    grupoClienteFactura.hidden = true;
+    grupoRepuestosFactura.hidden = true;
+    grupoAnulacion.style.display = "none";
+    selectOrden.required = true;
+    selectOrden.value = "";
+    selectClienteFactura.value = "";
+    lineasRepuestoFactura = [];
+    siguienteIdLineaRepuesto = 0;
+    lineasRepuestosContenedor.replaceChildren();
+    inputSubtotal.readOnly = false;
+    inputSubtotal.value = "";
+    inputIva.value = "";
+    inputTotal.value = "$0";
+    cambiarTipoFactura();
+    void cargarOrdenesParaFacturar();
+    void cargarClientesParaFacturar();
+    void cargarRepuestosParaFacturar();
+    modalFactura.showModal();
+  }
+
+  function abrirEditarFactura(id: number) {
+    const f = facturasLista.find((item) => item.id_factura === id);
+    if (!f) return;
+
+    formFactura.reset();
+    idEdicion.value = String(f.id_factura);
+    tituloModal.textContent = `Editar Factura #FACT-${f.id_factura}`;
+    grupoTipoFactura.hidden = true;
+    selectTipoFactura.disabled = true;
+    grupoSelectOrden.hidden = true;
+    grupoClienteFactura.hidden = true;
+    grupoRepuestosFactura.hidden = true;
+    selectOrden.required = false;
+    lineasRepuestoFactura.forEach((linea) => {
+      linea.select.disabled = true;
+      linea.cantidad.disabled = true;
+    });
+    grupoAnulacion.style.display = "block";
+
+    inputSubtotal.value = String(f.subtotal);
+    inputSubtotal.readOnly = true;
+    inputIva.value = String(f.iva);
+    inputTotal.value = formatoCOP.format(Number(f.total));
+    labelSubtotal.textContent = f.id_orden
+      ? "Subtotal (COP) *"
+      : "Subtotal antes de IVA (COP)";
+    labelIva.textContent = f.id_orden
+      ? "IVA 19% (COP)"
+      : "IVA 19% incluido (COP)";
+    selectMetodo.value = f.metodo_pago || "Efectivo";
+    selectEstado.value = f.estado_pago || "Pendiente";
+    textareaMotivo.value = f.motivo_anulacion || "";
+
+    modalFactura.showModal();
+  }
+
+  async function verDetalleFactura(id: number) {
+    try {
+      const resp = await apiFetch<any>(`/api/facturas/${id}`);
+      const f = resp.data;
+      if (!f) return;
+
+      detalleTitulo.textContent = `Factura #FACT-${f.id_factura}`;
+      const lineasFactura = [...(f.repuestos || []), ...(f.productosCompra || [])];
+      const repuestosHtml = lineasFactura
+        .map(
+          (r: any) => `
+          <tr style="border-bottom:1px solid #e2e8f0; font-size:12px;">
+            <td style="padding:6px 0;">${r.nombre} (Ref: ${r.referencia})</td>
+            <td style="padding:6px; text-align:center;">${r.cantidad}</td>
+            <td style="padding:6px; text-align:right;">${formatoCOP.format(r.precio_usado)}</td>
+            <td style="padding:6px; text-align:right;"><strong>${formatoCOP.format(r.subtotal)}</strong></td>
+          </tr>
+        `,
+        )
+        .join("");
+
+      cuerpoComprobante.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:18px; border-bottom:2px solid #e2e8f0; padding-bottom:14px;">
+          <div>
+            <h3 style="margin:0; font-size:18px; color:var(--ink);">OPTIMUSBYTE TALLER MECÁNICO</h3>
+            <p style="margin:2px 0; color:var(--muted); font-size:12px;">NIT: 900.123.456-7 · Carrera 45 # 05 - 13</p>
+            <p style="margin:2px 0; color:var(--muted); font-size:12px;">Tel: 318 509 4430 · Medellín, Colombia</p>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:14px; font-weight:800; color:var(--blue);">FACTURA DE VENTA</div>
+            <div style="font-size:16px; font-weight:700; color:var(--ink);">#FACT-${f.id_factura}</div>
+            <div style="font-size:11px; color:var(--muted);">Emisión: ${formatearFecha(f.fecha_emision)}</div>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:16px; font-size:12.5px;">
+          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:12px;">
+            <strong style="color:var(--ink); display:block; margin-bottom:4px;">Datos del Cliente</strong>
+            <div>${f.cliente_nombre || "Cliente"}</div>
+            <div style="color:var(--muted); font-size:11.5px;">Teléfono: ${f.cliente_telefono || "—"}</div>
+            <div style="color:var(--muted); font-size:11.5px;">Correo: ${f.cliente_correo || "—"}</div>
+          </div>
+
+          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:12px;">
+            <strong style="color:var(--ink); display:block; margin-bottom:4px;">${f.id_orden ? "Vehículo y Servicio" : "Compra de repuestos"}</strong>
+            ${
+              f.id_orden
+                ? `<div>Placa: <strong>${f.placa || "—"}</strong> (${f.marca || ""} ${f.modelo || ""})</div>
+                   <div style="color:var(--muted); font-size:11.5px;">Orden de trabajo: OT-${f.id_orden}</div>
+                   <div style="color:var(--muted); font-size:11.5px;">Servicio: ${f.tipo_servicio || "Mantenimiento"}</div>`
+                : `<div>Referencia: <strong>${f.referencia || "Venta directa"}</strong></div>
+                   <div style="color:var(--muted); font-size:11.5px;">Venta directa de inventario del taller</div>`
+            }
+          </div>
+        </div>
+
+        ${
+          repuestosHtml
+            ? `
+          <div style="margin-bottom:16px;">
+            <strong style="font-size:12px; color:var(--ink);">${f.id_orden ? "Repuestos y Piezas Utilizadas" : "Repuestos comprados"}</strong>
+            <table style="width:100%; border-collapse:collapse; margin-top:6px;">
+              <thead>
+                <tr style="border-bottom:1px solid #cbd5e1; font-size:11px; text-transform:uppercase; color:var(--muted);">
+                  <th style="text-align:left; padding:4px 0;">Descripción</th>
+                  <th style="text-align:center; padding:4px;">Cant.</th>
+                  <th style="text-align:right; padding:4px;">Precio Unit.</th>
+                  <th style="text-align:right; padding:4px;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>${repuestosHtml}</tbody>
+            </table>
+          </div>
+        `
+            : ""
+        }
+
+        <div style="border-top:1px dashed #cbd5e1; padding-top:10px; display:flex; justify-content:space-between; align-items:flex-end;">
+          <div style="font-size:12px;">
+            <div>Método: <strong>${f.metodo_pago || "Efectivo"}</strong></div>
+            <div>Estado: <strong>${f.estado_pago}</strong></div>
+          </div>
+          <div style="text-align:right; font-size:13px; line-height:1.4;">
+            <div>Subtotal: <strong>${formatoCOP.format(Number(f.subtotal))}</strong></div>
+            <div>IVA (19%): <strong>${formatoCOP.format(Number(f.iva))}</strong></div>
+            <div style="font-size:16px; font-weight:800; color:var(--blue); margin-top:4px;">
+              TOTAL: ${formatoCOP.format(Number(f.total))}
+            </div>
+          </div>
+        </div>
+      `;
+
+      modalDetalle.showModal();
+    } catch (err: any) {
+      notificarError(err?.message || "No se pudo cargar el detalle de la factura.");
+    }
+  }
+
+  async function anularFactura(id: number) {
+    const confirmar = confirm(`¿Estás seguro de anular la factura #FACT-${id}?`);
+    if (!confirmar) return;
+
+    const motivo = prompt("Indica el motivo de anulación:", "Error en cobro o solicitud del cliente");
+    if (motivo === null) return;
+
+    try {
+      await apiFetch(`/api/facturas/${id}/anular`, {
+        method: "DELETE",
+        body: JSON.stringify({ motivo: motivo.trim() || "Anulada por administración" }),
+      });
+      notificarExito(`Factura #FACT-${id} anulada.`);
+      await cargarDatos();
+    } catch (err: any) {
+      notificarError(err?.message || "No se pudo anular la factura.");
+    }
+  }
+
+  // Guardar (Crear o Editar)
+  formFactura.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = idEdicion.value ? Number(idEdicion.value) : null;
+
+    btnGuardar.disabled = true;
+    try {
+      if (!id) {
+        const metodoPago = selectMetodo.value;
+        const estadoPago = selectEstado.value;
+
+        if (selectTipoFactura.value === "repuestos") {
+          const items = lineasRepuestoFactura
+            .map((linea) => ({
+              id_repuesto: Number(linea.select.value),
+              cantidad: Number(linea.cantidad.value),
+            }))
+            .filter((item) => item.id_repuesto > 0 && item.cantidad > 0);
+
+          if (items.length === 0) {
+            notificarError("Agrega al menos un repuesto y su cantidad.");
+            return;
+          }
+
+          await apiFetch("/api/facturas", {
+            method: "POST",
+            body: JSON.stringify({
+              tipo: "repuestos",
+              id_cliente: selectClienteFactura.value
+                ? Number(selectClienteFactura.value)
+                : null,
+              items,
+              metodo_pago: metodoPago,
+              estado_pago: estadoPago,
+            }),
+          });
+          notificarExito("Factura de repuestos emitida e inventario actualizado.");
+        } else {
+          const idOrden = Number(selectOrden.value);
+          const subtotal = Number(inputSubtotal.value);
+          const iva = Number(inputIva.value);
+
+          if (!idOrden) {
+            notificarError("Por favor selecciona una orden de trabajo.");
+            return;
+          }
+
+          await apiFetch("/api/facturas", {
+            method: "POST",
+            body: JSON.stringify({
+              id_orden: idOrden,
+              subtotal,
+              iva,
+              metodo_pago: metodoPago,
+              estado_pago: estadoPago,
+            }),
+          });
+          notificarExito("Factura emitida exitosamente.");
+        }
+      } else {
+        // Editar
+        const metodoPago = selectMetodo.value;
+        const estadoPago = selectEstado.value;
+        const motivo = textareaMotivo.value.trim();
+
+        await apiFetch(`/api/facturas/${id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            metodo_pago: metodoPago,
+            estado_pago: estadoPago,
+            motivo_anulacion: motivo || null,
+          }),
+        });
+
+        notificarExito(`Factura #FACT-${id} actualizada.`);
+      }
+
+      modalFactura.close();
+      await cargarDatos();
+    } catch (err: any) {
+      notificarError(err?.message || "Error al procesar la factura.");
+    } finally {
+      btnGuardar.disabled = false;
+    }
+  });
+
+  // Modal controles
+  btnNueva?.addEventListener("click", abrirNuevaFactura);
+  btnAgregarRepuesto?.addEventListener("click", agregarLineaRepuesto);
+  btnRecargar?.addEventListener("click", () => void cargarDatos());
+  cerrarModal?.addEventListener("click", () => modalFactura.close());
+  cancelarModal?.addEventListener("click", () => modalFactura.close());
+  cerrarDetalle?.addEventListener("click", () => modalDetalle.close());
+  btnCerrarDetalle?.addEventListener("click", () => modalDetalle.close());
+  btnImprimir?.addEventListener("click", () => window.print());
+
+  void cargarDatos();
+</script>
+

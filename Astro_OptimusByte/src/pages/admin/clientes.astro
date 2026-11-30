@@ -3,14 +3,14 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
 ---
 
 <AdminLayout title="Clientes" active="clientes">
-  <section class="page-header">
+  <section class="admin-page-header">
     <div>
-      <p class="eyebrow">Gestion de clientes</p>
+      <p class="eyebrow">Gestión de clientes</p>
       <h2>Clientes</h2>
       <span>Registra, edita y desactiva clientes del taller.</span>
     </div>
 
-    <div class="clientes-actions">
+    <div class="admin-page-actions">
       <button id="btnRecargar" class="btn btn-outline" type="button">
         Recargar
       </button>
@@ -21,14 +21,35 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
     </div>
   </section>
 
-  <section class="admin-panel clientes-grid-panel">
-    <div class="clientes-toolbar">
+  <!-- Métricas idénticas al estilo de repuestos -->
+  <section class="ordenes-resumen repuestos-resumen" aria-label="Resumen de clientes">
+    <article class="ordenes-metrica">
+      <span>Total clientes</span>
+      <strong id="clientesTotal">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Clientes activos</span>
+      <strong id="clientesActivos">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Clientes inactivos</span>
+      <strong id="clientesInactivos">—</strong>
+    </article>
+  </section>
+
+  <section class="admin-panel repuestos-panel clientes-grid-panel">
+    <div class="repuestos-toolbar">
       <input
         id="quickSearch"
-        class="clientes-search"
+        class="ordenes-search"
         type="search"
-        placeholder="Buscar por nombre, documento, telefono o correo"
+        placeholder="Buscar por nombre, documento, teléfono o correo…"
       />
+      <div class="repuestos-filtros" role="group" aria-label="Filtrar clientes">
+        <button class="repuesto-filtro active" type="button" data-filtro="todos">Todos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="activos">Activos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="inactivos">Inactivos</button>
+      </div>
     </div>
 
     <div id="myGrid" class="clientes-grid"></div>
@@ -376,21 +397,56 @@ function accionesCellRenderer(
 gridApi = createGrid(gridDiv, gridOptions);
 void cargarClientes();
 
+    let todosLosClientes: ClienteRow[] = [];
+    let filtroClienteActual = "todos";
+
+    const metricaTotal = document.getElementById("clientesTotal")!;
+    const metricaActivos = document.getElementById("clientesActivos")!;
+    const metricaInactivos = document.getElementById("clientesInactivos")!;
+
     async function cargarClientes() {
       try {
         const respuesta = await apiFetch<ClienteRow[]>(
-  "/api/clientes?incluir_inactivos=true",
-);
+          "/api/clientes?incluir_inactivos=true",
+        );
+        todosLosClientes = respuesta.data ?? [];
 
-        gridApi?.setGridOption("rowData", respuesta.data ?? []);
+        const total = todosLosClientes.length;
+        const activos = todosLosClientes.filter((c) => c.activo !== 0).length;
+        const inactivos = total - activos;
+
+        if (metricaTotal) metricaTotal.textContent = String(total);
+        if (metricaActivos) metricaActivos.textContent = String(activos);
+        if (metricaInactivos) metricaInactivos.textContent = String(inactivos);
+
+        aplicarFiltroClientes();
       } catch (error) {
         notificarError(
-         error instanceof Error
-          ? error.message
-             : "No se pudieron cargar los clientes.",
-      );
+          error instanceof Error
+            ? error.message
+            : "No se pudieron cargar los clientes.",
+        );
       }
     }
+
+    function aplicarFiltroClientes() {
+      let filtrados = todosLosClientes;
+      if (filtroClienteActual === "activos") {
+        filtrados = todosLosClientes.filter((c) => c.activo !== 0);
+      } else if (filtroClienteActual === "inactivos") {
+        filtrados = todosLosClientes.filter((c) => c.activo === 0);
+      }
+      gridApi?.setGridOption("rowData", filtrados);
+    }
+
+    document.querySelectorAll<HTMLButtonElement>(".repuesto-filtro").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".repuesto-filtro").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        filtroClienteActual = btn.dataset.filtro ?? "todos";
+        aplicarFiltroClientes();
+      });
+    });
 
     function abrirModalCrear() {
       formulario.reset();

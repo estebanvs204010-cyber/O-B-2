@@ -712,9 +712,12 @@ const esCliente = autenticado && rol === "Cliente";
       }
 
       if (resultado.success) {
-        window.location.href = `/pago-respuesta?reference=${encodeURIComponent(resultado.referencia || "")}`;
+        // El simulador ya hizo la redirección; esta rama es para el widget oficial cuando no hace redirect automático
+        if (!window.location.pathname.startsWith("/pago-resultado")) {
+          window.location.href = `/pago-resultado?ref=${encodeURIComponent(resultado.referencia || "")}&status=APPROVED`;
+        }
       } else if (resultado.status === "PENDING") {
-        window.location.href = `/pago-respuesta?reference=${encodeURIComponent(resultado.referencia || "")}`;
+        window.location.href = `/pago-resultado?ref=${encodeURIComponent(resultado.referencia || "")}&status=PENDING`;
       } else if (resultado.status === "CLOSED") {
         abrirDrawer();
         if (alertEl) {

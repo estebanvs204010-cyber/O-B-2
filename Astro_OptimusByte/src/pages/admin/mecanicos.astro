@@ -21,14 +21,35 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
     </div>
   </section>
 
-  <section class="admin-panel mecanicos-grid-panel">
-    <div class="mecanicos-toolbar">
+  <!-- Métricas idénticas al estilo de repuestos -->
+  <section class="ordenes-resumen repuestos-resumen" aria-label="Resumen de mecánicos">
+    <article class="ordenes-metrica">
+      <span>Total mecánicos</span>
+      <strong id="mecanicosTotal">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Mecánicos activos</span>
+      <strong id="mecanicosActivos">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Inactivos</span>
+      <strong id="mecanicosInactivos">—</strong>
+    </article>
+  </section>
+
+  <section class="admin-panel repuestos-panel mecanicos-grid-panel">
+    <div class="repuestos-toolbar">
       <input
         id="quickSearchMecanicos"
-        class="mecanicos-search"
+        class="ordenes-search"
         type="search"
-        placeholder="Buscar por nombre, correo o teléfono"
+        placeholder="Buscar por nombre, correo o teléfono…"
       />
+      <div class="repuestos-filtros" role="group" aria-label="Filtrar mecánicos">
+        <button class="repuesto-filtro active" type="button" data-filtro="todos">Todos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="activos">Activos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="inactivos">Inactivos</button>
+      </div>
     </div>
 
     <div id="gridMecanicos" class="mecanicos-grid"></div>
@@ -112,6 +133,7 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
     import { apiFetch } from "../../lib/api";
     import { notificarError, notificarExito } from "../../lib/toast";
     import { confirmarCambioEstado } from "../../lib/confirmar";
+    import { abrirMenuAcciones } from "../../lib/menuAcciones";
 
     ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -155,87 +177,6 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
       estado.textContent = activo ? "Activo" : "Inactivo";
 
       return estado;
-    }
-
-    type OpcionMenuAccion = {
-      etiqueta: string;
-      variante?: "default" | "danger" | "success";
-      alSeleccionar?: () => void;
-    };
-
-    function abrirMenuAcciones(
-      boton: HTMLElement,
-      opciones: OpcionMenuAccion[],
-    ) {
-      const menuExistente = document.querySelector(
-        ".action-menu-popover",
-      ) as HTMLDivElement | null;
-
-      menuExistente?.remove();
-
-      const menu = document.createElement("div");
-      menu.className = "action-menu-popover";
-      menu.setAttribute("role", "menu");
-      menu.style.position = "fixed";
-      menu.style.zIndex = "10000";
-      menu.style.display = "flex";
-      menu.style.flexDirection = "column";
-      menu.style.minWidth = "180px";
-      menu.style.padding = "8px";
-      menu.style.gap = "6px";
-      menu.style.background = "#ffffff";
-      menu.style.border = "1px solid #dfe7f3";
-      menu.style.borderRadius = "10px";
-      menu.style.boxShadow = "0 10px 30px rgba(15, 23, 42, 0.16)";
-
-      const rect = boton.getBoundingClientRect();
-      menu.style.top = `${Math.min(rect.bottom + 8, window.innerHeight - 120)}px`;
-      menu.style.left = `${Math.min(rect.left, window.innerWidth - 220)}px`;
-
-      opciones.forEach(({ etiqueta, variante = "default", alSeleccionar }) => {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "action-menu-item";
-        item.textContent = etiqueta;
-        item.setAttribute("role", "menuitem");
-        item.style.border = "none";
-        item.style.borderRadius = "8px";
-        item.style.padding = "10px 12px";
-        item.style.textAlign = "left";
-        item.style.cursor = "pointer";
-        item.style.background =
-          variante === "danger"
-            ? "#fff1f2"
-            : variante === "success"
-              ? "#ecfdf5"
-              : "#f8fafc";
-        item.style.color =
-          variante === "danger"
-            ? "#b42318"
-            : variante === "success"
-              ? "#047857"
-              : "#0f172a";
-        item.style.fontWeight = "600";
-
-        item.addEventListener("click", () => {
-          alSeleccionar?.();
-          menu.remove();
-        });
-
-        menu.appendChild(item);
-      });
-
-      document.body.appendChild(menu);
-
-      const cerrarMenu = (event: MouseEvent) => {
-        const target = event.target as Node | null;
-        if (!target || (!menu.contains(target) && target !== boton)) {
-          menu.remove();
-          document.removeEventListener("click", cerrarMenu);
-        }
-      };
-
-      document.addEventListener("click", cerrarMenu);
     }
 
     function accionesCellRenderer(
@@ -341,13 +282,29 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
 gridApi = createGrid(gridDiv, gridOptions);
 void cargarMecanicos();
 
+    let todosLosMecanicos: MecanicoRow[] = [];
+    let filtroMecanicoActual = "todos";
+
+    const metricaTotal = document.getElementById("mecanicosTotal")!;
+    const metricaActivos = document.getElementById("mecanicosActivos")!;
+    const metricaInactivos = document.getElementById("mecanicosInactivos")!;
+
     async function cargarMecanicos() {
       try {
         const respuesta = await apiFetch<MecanicoRow[]>(
           "/api/usuarios/mecanico",
         );
+        todosLosMecanicos = respuesta.data ?? [];
 
-        gridApi?.setGridOption("rowData", respuesta.data ?? []);
+        const total = todosLosMecanicos.length;
+        const activos = todosLosMecanicos.filter((m) => m.activo !== 0).length;
+        const inactivos = total - activos;
+
+        if (metricaTotal) metricaTotal.textContent = String(total);
+        if (metricaActivos) metricaActivos.textContent = String(activos);
+        if (metricaInactivos) metricaInactivos.textContent = String(inactivos);
+
+        aplicarFiltroMecanicos();
       } catch (error) {
         notificarError(
           error instanceof Error
@@ -356,6 +313,25 @@ void cargarMecanicos();
         );
       }
     }
+
+    function aplicarFiltroMecanicos() {
+      let filtrados = todosLosMecanicos;
+      if (filtroMecanicoActual === "activos") {
+        filtrados = todosLosMecanicos.filter((m) => m.activo !== 0);
+      } else if (filtroMecanicoActual === "inactivos") {
+        filtrados = todosLosMecanicos.filter((m) => m.activo === 0);
+      }
+      gridApi?.setGridOption("rowData", filtrados);
+    }
+
+    document.querySelectorAll<HTMLButtonElement>(".repuesto-filtro").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".repuesto-filtro").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        filtroMecanicoActual = btn.dataset.filtro ?? "todos";
+        aplicarFiltroMecanicos();
+      });
+    });
 
     function abrirModalCrear() {
       formulario.reset();
