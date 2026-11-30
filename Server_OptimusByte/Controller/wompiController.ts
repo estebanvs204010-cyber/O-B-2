@@ -314,27 +314,66 @@ export const PostVerificarPago = async (ctx: Context) => {
     // Soporte para simulación de Sandbox cuando las llaves son de prueba
     const esSimulacion = Boolean(body.simulacion) || (idTransaccion && idTransaccion.startsWith("SIM_"));
     if (esSimulacion && body.estadoSimulado) {
-      estadoFinal = String(body.estadoSimulado).toUpperCase() === "APPROVED" ? "APPROVED" : "DECLINED";
-      metodoPagoTipo = "SIMULATED_SANDBOX";
+      const estadoDeseado = String(body.estadoSimulado).toUpperCase();
+      if (estadoDeseado === "APPROVED") {
+        estadoFinal = "APPROVED";
+      } else if (estadoDeseado === "PENDING") {
+        estadoFinal = "PENDING";
+      } else {
+        estadoFinal = "DECLINED";
+      }
+
+      metodoPagoTipo = body.metodoPago
+        ? String(body.metodoPago).toUpperCase()
+        : "CARD";
+
+      const metodoTexto = body.nombreMetodo
+        ? String(body.nombreMetodo).slice(0, 50)
+        : `Wompi (${metodoPagoTipo})`;
+
       datosWompi = {
         id: idTransaccion || `SIM_${Date.now()}`,
         status: estadoFinal,
         payment_method_type: metodoPagoTipo,
         simulated: true,
+        extra: body.detallesMetodo || {},
       };
+
       if (estadoFinal === "APPROVED" && pedido.estado !== "Pagado") {
         await conexion.execute(
           `UPDATE pedidosrepuesto
            SET estado = 'Pagado',
                estado_transaccion = 'APPROVED',
+               metodo_pago = ?,
                id_transaccion_wompi = ?,
                fecha_actualizacion = NOW()
            WHERE id_pedido = ?`,
-          [datosWompi.id, pedido.id_pedido],
+          [metodoTexto, datosWompi.id, pedido.id_pedido],
         );
         await conexion.execute(
           `UPDATE transacciones_wompi
            SET estado = 'APPROVED',
+               id_transaccion_wompi = ?,
+               metodo_pago_tipo = ?,
+               respuesta_wompi = ?,
+               fecha_actualizacion = NOW()
+           WHERE referencia = ?`,
+          [datosWompi.id, metodoPagoTipo, JSON.stringify(datosWompi), referencia],
+        );
+      } else if (estadoFinal === "PENDING") {
+        await conexion.execute(
+          `UPDATE pedidosrepuesto
+           SET estado = 'Pendiente',
+               estado_transaccion = 'PENDING',
+               metodo_pago = ?,
+               id_transaccion_wompi = ?,
+               fecha_actualizacion = NOW()
+           WHERE id_pedido = ?`,
+          [metodoTexto, datosWompi.id, pedido.id_pedido],
+        );
+        await conexion.execute(
+          `UPDATE transacciones_wompi
+           SET estado = 'PENDING',
                id_transaccion_wompi = ?,
                metodo_pago_tipo = ?,
                respuesta_wompi = ?,
@@ -369,22 +408,22 @@ export const PostVerificarPago = async (ctx: Context) => {
                   d.cantidad,
                   stockPrev,
                   stockPrev + d.cantidad,
-                  `Reversión compra simulada Wompi ref ${referencia}`,
+                  `Reversión compra rechazada Wompi ref ${referencia}`,
                 ],
               );
             }
           }
           await conn.execute(
             `UPDATE pedidosrepuesto 
-             SET estado = 'Cancelado', estado_transaccion = 'DECLINED', id_transaccion_wompi = ? 
+             SET estado = 'Cancelado', estado_transaccion = 'DECLINED', metodo_pago = ?, id_transaccion_wompi = ? 
              WHERE id_pedido = ?`,
-            [datosWompi.id, pedido.id_pedido],
+            [metodoTexto, datosWompi.id, pedido.id_pedido],
           );
           await conn.execute(
             `UPDATE transacciones_wompi
-             SET estado = 'DECLINED', id_transaccion_wompi = ?, respuesta_wompi = ?
+             SET estado = 'DECLINED', id_transaccion_wompi = ?, metodo_pago_tipo = ?, respuesta_wompi = ?
              WHERE referencia = ?`,
-            [datosWompi.id, JSON.stringify(datosWompi), referencia],
+            [datosWompi.id, metodoPagoTipo, JSON.stringify(datosWompi), referencia],
           );
         });
       }

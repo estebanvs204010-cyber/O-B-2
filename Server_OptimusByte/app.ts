@@ -15,6 +15,7 @@ import { RepuestoRouter } from "./Routes/repuestoRoutes.ts";
 import { AdminOrdenRouter } from "./Routes/adminOrdenRoutes.ts";
 import { PedidoRepuestoRouter } from "./Routes/pedidoRepuestoRoutes.ts";
 import { WompiRouter } from "./Routes/wompiRoutes.ts";
+import { FacturaRouter } from "./Routes/facturaRoutes.ts";
 
 const app = new Application();
 
@@ -42,6 +43,7 @@ const routes = [
   AdminOrdenRouter,
   PedidoRepuestoRouter,
   WompiRouter,
+  FacturaRouter,
 ];
 
 routes.forEach((router) => {

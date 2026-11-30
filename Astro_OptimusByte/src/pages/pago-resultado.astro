@@ -1,0 +1,409 @@
+---
+import PublicLayout from "../layouts/PublicLayout.astro";
+import { isAuthenticatedSSR } from "../utils/auth";
+
+// Si no está autenticado, redirigir al login
+if (!isAuthenticatedSSR(Astro.cookies)) {
+  return Astro.redirect("/login?next=/repuestos");
+}
+
+const ref = Astro.url.searchParams.get("ref") ?? "";
+const statusParam = (Astro.url.searchParams.get("status") ?? "").toUpperCase();
+const txId = Astro.url.searchParams.get("tx") ?? "";
+const metodo = Astro.url.searchParams.get("metodo") ?? "Wompi Bancolombia";
+
+// Determinar el estado a mostrar
+type EstadoPago = "APPROVED" | "DECLINED" | "PENDING" | "ERROR" | "UNKNOWN";
+const estado: EstadoPago =
+  statusParam === "APPROVED" ? "APPROVED"
+  : statusParam === "DECLINED" ? "DECLINED"
+  : statusParam === "PENDING" ? "PENDING"
+  : statusParam === "ERROR" ? "ERROR"
+  : "UNKNOWN";
+
+const fechaActual = new Intl.DateTimeFormat("es-CO", {
+  dateStyle: "medium",
+  timeStyle: "short",
+}).format(new Date());
+---
+
+<PublicLayout
+  title="Resultado del pago · Pasarela Wompi"
+  description="Comprobante de transacción electrónica con pasarela Wompi en OptimusByte."
+>
+  <section class="pr-section">
+    <div class="pr-wrap">
+
+      {estado === "APPROVED" && (
+        <div class="pr-card pr-approved">
+          <div class="pr-status-badge pr-status-approved">✓ TRANSACCIÓN APROBADA</div>
+          <div class="pr-icon">✅</div>
+          <h1>¡Pago Aprobado con Éxito!</h1>
+          <p class="pr-sub">
+            Tu transacción fue autorizada por la entidad financiera a través de Wompi. El inventario ha sido confirmado y tu orden está lista para despacho.
+          </p>
+
+          <div class="pr-voucher">
+            <div class="pr-voucher-row">
+              <span>Referencia de pago:</span>
+              <strong>{ref || "OB-TX-CONFIRMADA"}</strong>
+            </div>
+            {txId && (
+              <div class="pr-voucher-row">
+                <span>ID Transacción Wompi:</span>
+                <code>{txId}</code>
+              </div>
+            )}
+            <div class="pr-voucher-row">
+              <span>Método de pago:</span>
+              <strong>{metodo}</strong>
+            </div>
+            <div class="pr-voucher-row">
+              <span>Fecha y hora:</span>
+              <span>{fechaActual}</span>
+            </div>
+            <div class="pr-voucher-row pr-voucher-total">
+              <span>Estado:</span>
+              <span class="pr-text-approved">PAGADO (APPROVED)</span>
+            </div>
+          </div>
+
+          <div class="pr-actions">
+            <a href="/cliente/pagos" class="pr-btn pr-btn-primary">Ver mis compras</a>
+            <button type="button" class="pr-btn pr-btn-outline" onclick="window.print()">Imprimir comprobante</button>
+            <a href="/repuestos" class="pr-btn pr-btn-ghost">Seguir comprando</a>
+          </div>
+        </div>
+      )}
+
+      {estado === "DECLINED" && (
+        <div class="pr-card pr-declined">
+          <div class="pr-status-badge pr-status-declined">✕ TRANSACCIÓN RECHAZADA</div>
+          <div class="pr-icon">❌</div>
+          <h1>Pago no Autorizado</h1>
+          <p class="pr-sub">
+            La transacción fue declinada por la entidad financiera (posibles fondos insuficientes, tarjeta inactiva o validación rechazada). El inventario reservado fue liberado.
+          </p>
+
+          <div class="pr-voucher">
+            <div class="pr-voucher-row">
+              <span>Referencia:</span>
+              <strong>{ref || "OB-TX-RECHAZADA"}</strong>
+            </div>
+            {txId && (
+              <div class="pr-voucher-row">
+                <span>ID Transacción:</span>
+                <code>{txId}</code>
+              </div>
+            )}
+            <div class="pr-voucher-row">
+              <span>Método intentado:</span>
+              <strong>{metodo}</strong>
+            </div>
+            <div class="pr-voucher-row pr-voucher-total">
+              <span>Estado:</span>
+              <span class="pr-text-declined">RECHAZADO (DECLINED)</span>
+            </div>
+          </div>
+
+          <div class="pr-actions">
+            <a href="/repuestos" class="pr-btn pr-btn-primary">Intentar con otro método</a>
+            <a href="/cliente/pagos" class="pr-btn pr-btn-outline">Ver historial</a>
+          </div>
+        </div>
+      )}
+
+      {estado === "PENDING" && (
+        <div class="pr-card pr-pending">
+          <div class="pr-status-badge pr-status-pending">⏳ TRANSACCIÓN PENDIENTE</div>
+          <div class="pr-icon">⏳</div>
+          <h1>Pago en Proceso de Verificación</h1>
+          <p class="pr-sub">
+            Tu pago se encuentra pendiente de confirmación por parte de tu entidad bancaria (común en transferencias PSE y validaciones de seguridad 3DS). Te notificaremos tan pronto la entidad confirme el débito.
+          </p>
+
+          <div class="pr-voucher">
+            <div class="pr-voucher-row">
+              <span>Referencia:</span>
+              <strong>{ref || "OB-TX-PENDIENTE"}</strong>
+            </div>
+            {txId && (
+              <div class="pr-voucher-row">
+                <span>ID Transacción:</span>
+                <code>{txId}</code>
+              </div>
+            )}
+            <div class="pr-voucher-row">
+              <span>Medio de pago:</span>
+              <strong>{metodo}</strong>
+            </div>
+            <div class="pr-voucher-row pr-voucher-total">
+              <span>Estado:</span>
+              <span class="pr-text-pending">PENDIENTE (PENDING)</span>
+            </div>
+          </div>
+
+          <div class="pr-actions">
+            <a href="/cliente/pagos" class="pr-btn pr-btn-primary">Consultar estado en mi panel</a>
+            <a href="/repuestos" class="pr-btn pr-btn-outline">Volver a la tienda</a>
+          </div>
+        </div>
+      )}
+
+      {(estado === "ERROR" || estado === "UNKNOWN") && (
+        <div class="pr-card pr-error">
+          <div class="pr-icon">⚠️</div>
+          <h1>Error al procesar la transacción</h1>
+          <p class="pr-sub">
+            Ocurrió una interrupción en la comunicación con la pasarela bancaria. No se realizaron cobros en tu cuenta.
+          </p>
+          {ref && <p class="pr-ref">Referencia: <strong>{ref}</strong></p>}
+          <div class="pr-actions">
+            <a href="/repuestos" class="pr-btn pr-btn-primary">Intentar nuevamente</a>
+            <a href="/contacto" class="pr-btn pr-btn-outline">Contactar soporte</a>
+          </div>
+        </div>
+      )}
+
+      <!-- Resumen de métodos de prueba en Sandbox -->
+      <div class="pr-sandbox-guide">
+        <h4 class="pr-guide-title">🧪 Guía de Métodos en Wompi Sandbox</h4>
+        <div class="pr-guide-grid">
+          <div class="pr-guide-item">
+            <strong>💳 Tarjetas de Crédito / Débito</strong>
+            <p>• Visa Aprobada: <code>4242 4242 4242 4242</code></p>
+            <p>• Mastercard Aprobada: <code>5555 5555 5555 4444</code></p>
+            <p>• Rechazada / Sin fondos: <code>4111 1111 1111 1111</code></p>
+          </div>
+          <div class="pr-guide-item">
+            <strong>🏦 PSE y Bancos</strong>
+            <p>• Banco de Pruebas PSE o Bancolombia para aprobaciones.</p>
+            <p>• Cédula y correo registrado para debitar.</p>
+          </div>
+          <div class="pr-guide-item">
+            <strong>📱 Nequi & Bancolombia</strong>
+            <p>• Número de celular Nequi (10 dígitos) y notificación push simulada.</p>
+            <p>• Botón Bancolombia para transferencias directas.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</PublicLayout>
+
+<script>
+  // Si hay referencia en URL y el pago fue aprobado o pendiente, sincronizar con backend
+  const params = new URLSearchParams(window.location.search);
+  const ref = params.get("ref");
+  const status = params.get("status");
+  const tx = params.get("tx");
+
+  if (ref && (status === "APPROVED" || status === "PENDING") && tx) {
+    fetch("/api/pagos/wompi/verificar", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ referencia: ref, idTransaccion: tx }),
+    }).catch(() => {});
+  }
+</script>
+
+<style>
+  .pr-section {
+    min-height: 75vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 20px;
+    background: #f1f5f9;
+  }
+
+  .pr-wrap {
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .pr-card {
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 38px 34px;
+    text-align: center;
+    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
+    border: 2px solid transparent;
+    animation: prFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes prFadeIn {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .pr-approved { border-color: #10b981; }
+  .pr-declined { border-color: #ef4444; }
+  .pr-pending  { border-color: #f59e0b; }
+  .pr-error    { border-color: #64748b; }
+
+  .pr-status-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    margin-bottom: 14px;
+  }
+  .pr-status-approved { background: #dcfce7; color: #15803d; }
+  .pr-status-declined { background: #fee2e2; color: #b91c1c; }
+  .pr-status-pending  { background: #fef3c7; color: #b45309; }
+
+  .pr-icon {
+    font-size: 52px;
+    margin-bottom: 12px;
+    line-height: 1;
+  }
+
+  .pr-card h1 {
+    margin: 0 0 10px;
+    font-size: 24px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .pr-sub {
+    margin: 0 auto 24px;
+    color: #475569;
+    font-size: 13.5px;
+    line-height: 1.6;
+    max-width: 480px;
+  }
+
+  /* Comprobante Bancario */
+  .pr-voucher {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 16px 20px;
+    text-align: left;
+    margin-bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 13px;
+  }
+  .pr-voucher-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .pr-voucher-row span { color: #64748b; }
+  .pr-voucher-row strong { color: #0f172a; }
+  .pr-voucher-row code {
+    font-family: monospace;
+    font-weight: 700;
+    color: #1e3a8a;
+    background: #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .pr-voucher-total {
+    border-top: 1px dashed #cbd5e1;
+    padding-top: 10px;
+    margin-top: 4px;
+    font-weight: 700;
+  }
+  .pr-text-approved { color: #16a34a; font-weight: 800; }
+  .pr-text-declined { color: #dc2626; font-weight: 800; }
+  .pr-text-pending  { color: #d97706; font-weight: 800; }
+
+  .pr-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .pr-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 11px 20px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .pr-btn-primary {
+    background: #1e4bb3;
+    color: #fff;
+    border: 2px solid #1e4bb3;
+  }
+  .pr-btn-primary:hover { background: #163a8c; border-color: #163a8c; }
+  .pr-btn-outline {
+    background: transparent;
+    color: #1e4bb3;
+    border: 2px solid #1e4bb3;
+  }
+  .pr-btn-outline:hover { background: #eff6ff; }
+  .pr-btn-ghost {
+    background: transparent;
+    color: #64748b;
+    border: 2px solid #cbd5e1;
+  }
+  .pr-btn-ghost:hover { color: #0f172a; border-color: #94a3b8; }
+
+  /* Guía de Sandbox */
+  .pr-sandbox-guide {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px 24px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+  }
+  .pr-guide-title {
+    margin: 0 0 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #1e3a8a;
+  }
+  .pr-guide-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+  }
+  .pr-guide-item {
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.5;
+  }
+  .pr-guide-item strong {
+    display: block;
+    color: #0f172a;
+    margin-bottom: 4px;
+    font-size: 12.5px;
+  }
+  .pr-guide-item p { margin: 2px 0; }
+  .pr-guide-item code {
+    font-family: monospace;
+    font-size: 11.5px;
+    background: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: #0f172a;
+  }
+
+  @media (max-width: 540px) {
+    .pr-card { padding: 28px 18px; }
+    .pr-actions { flex-direction: column; }
+    .pr-btn { width: 100%; }
+  }
+</style>
+

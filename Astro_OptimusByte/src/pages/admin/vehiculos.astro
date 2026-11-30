@@ -3,14 +3,14 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
 ---
 
 <AdminLayout title="Vehículos" active="vehiculos">
-  <section class="page-header">
+  <section class="admin-page-header">
     <div>
       <p class="eyebrow">Gestión de vehículos</p>
       <h2>Vehículos</h2>
       <span>Registra, edita y desactiva los vehículos de tus clientes.</span>
     </div>
 
-    <div class="clientes-actions">
+    <div class="admin-page-actions">
       <button id="btnRecargar" class="btn btn-outline" type="button">
         Recargar
       </button>
@@ -21,21 +21,42 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
     </div>
   </section>
 
-  <section class="admin-panel clientes-grid-panel">
-    <div class="clientes-toolbar">
+  <!-- Métricas idénticas al estilo de repuestos -->
+  <section class="ordenes-resumen repuestos-resumen" aria-label="Resumen de vehículos">
+    <article class="ordenes-metrica">
+      <span>Total vehículos</span>
+      <strong id="vehiculosTotal">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Vehículos activos</span>
+      <strong id="vehiculosActivos">—</strong>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Vehículos inactivos</span>
+      <strong id="vehiculosInactivos">—</strong>
+    </article>
+  </section>
+
+  <section class="admin-panel repuestos-panel clientes-grid-panel">
+    <div class="repuestos-toolbar">
       <input
         id="quickSearch"
-        class="clientes-search"
+        class="ordenes-search"
         type="search"
-        placeholder="Buscar por placa, marca, modelo o cliente"
+        placeholder="Buscar por placa, marca, modelo o cliente…"
         aria-label="Buscar vehículos"
       />
+      <div class="repuestos-filtros" role="group" aria-label="Filtrar vehículos">
+        <button class="repuesto-filtro active" type="button" data-filtro="todos">Todos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="activos">Activos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="inactivos">Inactivos</button>
+      </div>
     </div>
 
     <div id="myGrid" class="clientes-grid"></div>
   </section>
 
-  <dialog id="modalVehiculo" class="cliente-dialog">
+  <dialog id="modalVehiculo" class="repuesto-dialog cliente-dialog">
     <form id="formVehiculo" class="cliente-form">
       <div class="modal-header">
         <div>
@@ -316,17 +337,34 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
 
     const gridDiv = document.querySelector<HTMLElement>("#myGrid");
     if (!gridDiv) {
-  throw new Error("No se encontró el contenedor de la tabla de vehículos.");
-}
+      throw new Error("No se encontró el contenedor de la tabla de vehículos.");
+    }
 
-gridApi = createGrid(gridDiv, gridOptions);
-void cargarVehiculos();
+    let todosLosVehiculos: VehiculoRow[] = [];
+    let filtroVehiculoActual = "todos";
+
+    gridApi = createGrid(gridDiv, gridOptions);
+    void cargarVehiculos();
+
     async function cargarVehiculos() {
       try {
         const respuesta = await apiFetch<VehiculoRow[]>(
           "/api/vehiculos?incluir_inactivos=true",
         );
-        gridApi?.setGridOption("rowData", respuesta.data ?? []);
+        todosLosVehiculos = respuesta.data ?? [];
+
+        const total = todosLosVehiculos.length;
+        const activos = todosLosVehiculos.filter((v) => Number(v.activo) !== 0).length;
+        const inactivos = total - activos;
+
+        const metricaTotal = document.getElementById("vehiculosTotal");
+        const metricaActivos = document.getElementById("vehiculosActivos");
+        const metricaInactivos = document.getElementById("vehiculosInactivos");
+        if (metricaTotal) metricaTotal.textContent = String(total);
+        if (metricaActivos) metricaActivos.textContent = String(activos);
+        if (metricaInactivos) metricaInactivos.textContent = String(inactivos);
+
+        aplicarFiltroVehiculos();
       } catch (error) {
         notificarError(
           error instanceof Error
@@ -335,6 +373,25 @@ void cargarVehiculos();
         );
       }
     }
+
+    function aplicarFiltroVehiculos() {
+      let filtrados = todosLosVehiculos;
+      if (filtroVehiculoActual === "activos") {
+        filtrados = todosLosVehiculos.filter((v) => Number(v.activo) !== 0);
+      } else if (filtroVehiculoActual === "inactivos") {
+        filtrados = todosLosVehiculos.filter((v) => Number(v.activo) === 0);
+      }
+      gridApi?.setGridOption("rowData", filtrados);
+    }
+
+    document.querySelectorAll<HTMLButtonElement>(".repuesto-filtro").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".repuesto-filtro").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        filtroVehiculoActual = btn.dataset.filtro ?? "todos";
+        aplicarFiltroVehiculos();
+      });
+    });
 
     async function cargarClientes() {
       const respuesta = await apiFetch<ClienteOption[]>("/api/clientes");
