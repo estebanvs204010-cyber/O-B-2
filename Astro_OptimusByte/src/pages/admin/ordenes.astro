@@ -1,0 +1,415 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+---
+
+<AdminLayout title="Órdenes" active="ordenes">
+  <section class="admin-page-header">
+    <div>
+      <p class="eyebrow">Operación del taller</p>
+      <h2>Órdenes de servicio</h2>
+      <span>Crea una orden para un vehículo y asígnala a un mecánico.</span>
+    </div>
+    <div class="admin-page-actions">
+      <button id="btnRecargarOrdenes" class="btn btn-outline" type="button">
+        Recargar
+      </button>
+      <button id="btnAbrirModalOrden" class="btn btn-primary" type="button">
+        + Nueva orden
+      </button>
+    </div>
+  </section>
+
+  <!-- Métricas idénticas al estilo de repuestos -->
+  <section class="ordenes-resumen repuestos-resumen" aria-label="Resumen de órdenes">
+    <article class="ordenes-metrica">
+      <span>Total órdenes</span>
+      <strong id="ordenesTotal">—</strong>
+      <small>Registradas</small>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Pendientes</span>
+      <strong id="ordenesPendientes">—</strong>
+      <small>Por iniciar</small>
+    </article>
+    <article class="ordenes-metrica">
+      <span>En proceso</span>
+      <strong id="ordenesEnProceso">—</strong>
+      <small>En taller</small>
+    </article>
+    <article class="ordenes-metrica">
+      <span>Finalizadas</span>
+      <strong id="ordenesFinalizadas">—</strong>
+      <small>Listas o entregadas</small>
+    </article>
+  </section>
+
+  <!-- Panel principal con buscador, filtros y tabla estilo repuestos -->
+  <section class="admin-panel repuestos-panel">
+    <div class="repuestos-toolbar">
+      <input
+        id="quickSearch"
+        class="ordenes-search"
+        type="search"
+        placeholder="Buscar por cliente, placa, vehículo o problema…"
+        aria-label="Buscar órdenes"
+      />
+      <div class="repuestos-filtros" role="group" aria-label="Filtrar órdenes">
+        <button class="repuesto-filtro active" type="button" data-filtro="todas">Todas</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Pendiente">Pendientes</button>
+        <button class="repuesto-filtro" type="button" data-filtro="En Proceso">En proceso</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Esperando Repuestos">Esperando repuestos</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Finalizado">Finalizadas</button>
+        <button class="repuesto-filtro" type="button" data-filtro="Entregado">Entregadas</button>
+      </div>
+    </div>
+
+    <div class="ordenes-table-wrap">
+      <table class="ordenes-table repuestos-table">
+        <thead>
+          <tr>
+            <th>Orden</th>
+            <th>Vehículo y Propietario</th>
+            <th>Servicio / Diagnóstico</th>
+            <th>Mecánico asignado</th>
+            <th>Fechas</th>
+            <th>Estado</th>
+            <th>Acción</th>
+          </tr>
+        </thead>
+        <tbody id="ordenesTableBody">
+          <!-- Se llena por JavaScript -->
+        </tbody>
+      </table>
+      <div id="ordenesEstado" class="loading ordenes-empty-state">Cargando órdenes...</div>
+    </div>
+  </section>
+
+  <!-- Modal para nueva orden (estilo repuesto-dialog) -->
+  <dialog id="modalOrden" class="repuesto-dialog">
+    <form id="formOrden" class="cliente-form">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Registro de orden</p>
+          <h2 id="modalTitulo">Nueva orden de servicio</h2>
+        </div>
+        <button id="btnCerrarModalOrden" class="modal-close" type="button" aria-label="Cerrar">&#10005;</button>
+      </div>
+
+      <div class="field">
+        <label for="ordenVehiculo">Vehículo y cliente</label>
+        <select id="ordenVehiculo" required>
+          <option value="">Cargando vehículos...</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="ordenMecanico">Mecánico asignado</label>
+          <select id="ordenMecanico">
+            <option value="">Sin asignar por ahora</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ordenTipo">Tipo de servicio</label>
+          <select id="ordenTipo" required>
+            <option value="Correctivo">Correctivo</option>
+            <option value="Preventivo">Preventivo</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="ordenDescripcion">Descripción del problema o servicio</label>
+        <textarea id="ordenDescripcion" rows="3" maxlength="5000" placeholder="Detalla el motivo de ingreso o solicitud del cliente..." required></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btnCancelarModalOrden" class="btn btn-outline" type="button">Cancelar</button>
+        <button id="btnCrearOrden" class="btn btn-primary" type="submit">Crear orden</button>
+      </div>
+    </form>
+  </dialog>
+</AdminLayout>
+
+<script>
+  import { apiFetch } from "../../lib/api";
+  import { notificarError, notificarExito } from "../../lib/toast";
+
+  type VehiculoOption = { id_vehiculo: number; placa: string; marca: string; modelo: string; cliente: string };
+  type MecanicoOption = { id_usuario: number; nombre_completo: string; activo?: number };
+  type OrdenRow = {
+    id_orden: number; estado: string; tipo_servicio: string; descripcion_problema: string;
+    fecha_apertura: string; fecha_entrega_estimada: string | null; placa: string;
+    marca: string; modelo: string; cliente: string; id_mecanico: number | null; mecanico: string | null;
+  };
+
+  const selectVehiculo = document.getElementById("ordenVehiculo") as HTMLSelectElement;
+  const selectMecanico = document.getElementById("ordenMecanico") as HTMLSelectElement;
+  const form = document.getElementById("formOrden") as HTMLFormElement;
+  const modalOrden = document.getElementById("modalOrden") as HTMLDialogElement;
+  const tableBody = document.getElementById("ordenesTableBody") as HTMLTableSectionElement;
+  const estado = document.getElementById("ordenesEstado")!;
+  const searchInput = document.getElementById("quickSearch") as HTMLInputElement;
+
+  let todasLasOrdenes: OrdenRow[] = [];
+  let listaMecanicos: MecanicoOption[] = [];
+  let filtroEstadoActual = "todas";
+
+  function fecha(valor: string | null) {
+    if (!valor) return "—";
+    const parsed = new Date(valor.replace(" ", "T"));
+    return Number.isNaN(parsed.getTime()) ? valor : parsed.toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" });
+  }
+
+  function obtenerBadgeClass(estado: string): string {
+    const norm = (estado || "").toLowerCase();
+    if (norm.includes("finaliz") || norm.includes("entrega")) return "available";
+    if (norm.includes("proceso") || norm.includes("esperando")) return "low";
+    if (norm.includes("cancel")) return "out";
+    return "available";
+  }
+
+  async function cargarCatalogos() {
+    const [vehiculosRes, mecanicosRes] = await Promise.all([
+      apiFetch<VehiculoOption[]>("/api/vehiculos"),
+      apiFetch<MecanicoOption[]>("/api/usuarios/mecanico"),
+    ]);
+
+    selectVehiculo.replaceChildren();
+    const elegir = document.createElement("option");
+    elegir.value = "";
+    elegir.textContent = "Selecciona un vehículo";
+    selectVehiculo.appendChild(elegir);
+    (vehiculosRes.data ?? []).forEach((vehiculo) => {
+      const opcion = document.createElement("option");
+      opcion.value = String(vehiculo.id_vehiculo);
+      opcion.textContent = `${vehiculo.placa} · ${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.cliente})`;
+      selectVehiculo.appendChild(opcion);
+    });
+
+    listaMecanicos = (mecanicosRes.data ?? []).filter((m) => Number(m.activo ?? 1) === 1);
+    selectMecanico.replaceChildren();
+    const sinAsignar = document.createElement("option");
+    sinAsignar.value = "";
+    sinAsignar.textContent = "Sin asignar por ahora";
+    selectMecanico.appendChild(sinAsignar);
+    listaMecanicos.forEach((mecanico) => {
+      const opcion = document.createElement("option");
+      opcion.value = String(mecanico.id_usuario);
+      opcion.textContent = mecanico.nombre_completo;
+      selectMecanico.appendChild(opcion);
+    });
+  }
+
+  async function cargarOrdenes() {
+    estado.textContent = "Cargando órdenes...";
+    estado.style.display = "block";
+    try {
+      const respuesta = await apiFetch<OrdenRow[]>("/api/admin/ordenes");
+      todasLasOrdenes = respuesta.data ?? [];
+      actualizarMetricas();
+      renderizarOrdenes();
+    } catch (error) {
+      estado.textContent = error instanceof Error ? error.message : "No se pudieron cargar las órdenes";
+      notificarError(error instanceof Error ? error.message : "Error al cargar órdenes");
+    }
+  }
+
+  function actualizarMetricas() {
+    const total = todasLasOrdenes.length;
+    const pendientes = todasLasOrdenes.filter((o) => (o.estado || "").toLowerCase().includes("pendiente")).length;
+    const enProceso = todasLasOrdenes.filter((o) => {
+      const e = (o.estado || "").toLowerCase();
+      return e.includes("proceso") || e.includes("esperando");
+    }).length;
+    const finalizadas = todasLasOrdenes.filter((o) => {
+      const e = (o.estado || "").toLowerCase();
+      return e.includes("finaliz") || e.includes("entreg");
+    }).length;
+
+    const elTotal = document.getElementById("ordenesTotal");
+    const elPend = document.getElementById("ordenesPendientes");
+    const elProc = document.getElementById("ordenesEnProceso");
+    const elFin = document.getElementById("ordenesFinalizadas");
+
+    if (elTotal) elTotal.textContent = String(total);
+    if (elPend) elPend.textContent = String(pendientes);
+    if (elProc) elProc.textContent = String(enProceso);
+    if (elFin) elFin.textContent = String(finalizadas);
+  }
+
+  function renderizarOrdenes() {
+    tableBody.replaceChildren();
+    const query = (searchInput?.value || "").toLowerCase().trim();
+
+    const filtradas = todasLasOrdenes.filter((orden) => {
+      if (filtroEstadoActual !== "todas" && orden.estado !== filtroEstadoActual) {
+        return false;
+      }
+      if (query) {
+        const busqueda = `${orden.id_orden} ${orden.placa} ${orden.marca} ${orden.modelo} ${orden.cliente} ${orden.tipo_servicio} ${orden.descripcion_problema} ${orden.mecanico || ""}`.toLowerCase();
+        return busqueda.includes(query);
+      }
+      return true;
+    });
+
+    if (filtradas.length === 0) {
+      estado.textContent = todasLasOrdenes.length === 0
+        ? "Todavía no hay órdenes registradas. Crea la primera con el botón '+ Nueva orden'."
+        : "No se encontraron órdenes que coincidan con la búsqueda o filtro.";
+      estado.style.display = "block";
+      return;
+    }
+
+    estado.style.display = "none";
+
+    filtradas.forEach((orden) => {
+      const tr = document.createElement("tr");
+
+      // ID
+      const tdId = document.createElement("td");
+      tdId.className = "ordenes-id";
+      tdId.textContent = `#${orden.id_orden}`;
+
+      // Vehiculo y cliente
+      const tdVehiculo = document.createElement("td");
+      const vehiculoStrong = document.createElement("strong");
+      vehiculoStrong.textContent = `${orden.placa} · ${orden.marca} ${orden.modelo}`;
+      const clienteDiv = document.createElement("div");
+      clienteDiv.className = "ordenes-subtext";
+      clienteDiv.textContent = `Cliente: ${orden.cliente}`;
+      tdVehiculo.append(vehiculoStrong, clienteDiv);
+
+      // Tipo / Problema
+      const tdDesc = document.createElement("td");
+      const tipoSpan = document.createElement("strong");
+      tipoSpan.textContent = orden.tipo_servicio;
+      const probP = document.createElement("p");
+      probP.className = "ordenes-description";
+      probP.textContent = orden.descripcion_problema;
+      tdDesc.append(tipoSpan, probP);
+
+      // Mecánico selector inline
+      const tdMec = document.createElement("td");
+      const selMec = document.createElement("select");
+      selMec.className = "orden-select-inline";
+      selMec.setAttribute("aria-label", `Mecánico para orden ${orden.id_orden}`);
+
+      const optNone = document.createElement("option");
+      optNone.value = "";
+      optNone.textContent = "Sin asignar";
+      selMec.appendChild(optNone);
+
+      listaMecanicos.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = String(m.id_usuario);
+        opt.textContent = m.nombre_completo;
+        if (orden.id_mecanico === m.id_usuario) opt.selected = true;
+        selMec.appendChild(opt);
+      });
+      tdMec.appendChild(selMec);
+
+      // Fechas
+      const tdFechas = document.createElement("td");
+      tdFechas.className = "ordenes-date-cell";
+      tdFechas.innerHTML = `<div><strong>Apertura:</strong> ${fecha(orden.fecha_apertura)}</div><div><strong>Entrega:</strong> ${fecha(orden.fecha_entrega_estimada)}</div>`;
+
+      // Estado Badge
+      const tdEstado = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = `repuestos-badge ${obtenerBadgeClass(orden.estado)}`;
+      badge.textContent = orden.estado;
+      tdEstado.appendChild(badge);
+
+      // Botón Guardar asignación
+      const tdAccion = document.createElement("td");
+      const btnGuardar = document.createElement("button");
+      btnGuardar.type = "button";
+      btnGuardar.className = "btn btn-outline btn-sm ordenes-save-button";
+      btnGuardar.textContent = "Guardar";
+      btnGuardar.title = "Guardar asignación de mecánico";
+
+      btnGuardar.addEventListener("click", async () => {
+        btnGuardar.disabled = true;
+        btnGuardar.textContent = "...";
+        try {
+          const resultado = await apiFetch(`/api/admin/ordenes/${orden.id_orden}/asignacion`, {
+            method: "PATCH",
+            body: JSON.stringify({ id_mecanico: selMec.value ? Number(selMec.value) : null }),
+          });
+          notificarExito(resultado.message ?? "Asignación actualizada");
+          await cargarOrdenes();
+        } catch (error) {
+          notificarError(error instanceof Error ? error.message : "No se pudo guardar la asignación");
+        } finally {
+          btnGuardar.disabled = false;
+          btnGuardar.textContent = "Guardar";
+        }
+      });
+
+      tdAccion.appendChild(btnGuardar);
+
+      tr.append(tdId, tdVehiculo, tdDesc, tdMec, tdFechas, tdEstado, tdAccion);
+      tableBody.appendChild(tr);
+    });
+  }
+
+  // Búsqueda y Filtros
+  searchInput?.addEventListener("input", () => renderizarOrdenes());
+
+  document.querySelectorAll<HTMLButtonElement>(".repuesto-filtro").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".repuesto-filtro").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      filtroEstadoActual = btn.dataset.filtro ?? "todas";
+      renderizarOrdenes();
+    });
+  });
+
+  // Modal Crear Orden
+  document.getElementById("btnAbrirModalOrden")?.addEventListener("click", () => {
+    form.reset();
+    modalOrden.showModal();
+  });
+  document.getElementById("btnCerrarModalOrden")?.addEventListener("click", () => modalOrden.close());
+  document.getElementById("btnCancelarModalOrden")?.addEventListener("click", () => modalOrden.close());
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const boton = document.getElementById("btnCrearOrden") as HTMLButtonElement;
+    boton.disabled = true;
+    boton.textContent = "Guardando...";
+
+    try {
+      const resultado = await apiFetch("/api/admin/ordenes", {
+        method: "POST",
+        body: JSON.stringify({
+          id_vehiculo: Number(selectVehiculo.value),
+          id_mecanico: selectMecanico.value ? Number(selectMecanico.value) : null,
+          tipo_servicio: (document.getElementById("ordenTipo") as HTMLSelectElement).value,
+          descripcion_problema: (document.getElementById("ordenDescripcion") as HTMLTextAreaElement).value.trim(),
+        }),
+      });
+      modalOrden.close();
+      form.reset();
+      notificarExito(resultado.message ?? "Orden creada correctamente");
+      await cargarOrdenes();
+    } catch (error) {
+      notificarError(error instanceof Error ? error.message : "No se pudo crear la orden");
+    } finally {
+      boton.disabled = false;
+      boton.textContent = "Crear orden";
+    }
+  });
+
+  document.getElementById("btnRecargarOrdenes")?.addEventListener("click", () => void cargarOrdenes());
+
+  void (async () => {
+    try {
+      await cargarCatalogos();
+    } catch (error) {
+      notificarError(error instanceof Error ? error.message : "No se pudieron cargar vehículos y mecánicos");
+    }
+    await cargarOrdenes();
+  })();
+</script>

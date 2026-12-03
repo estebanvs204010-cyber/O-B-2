@@ -1,0 +1,69 @@
+---
+import "../styles/base.css";
+import "../styles/components/auth.css";
+
+interface Props {
+  title: string;
+  wide?: boolean;
+}
+const { title, wide = false } = Astro.props;
+
+// Imagen flotante del panel izquierdo. Para usar tu propia foto/render de un motor:
+// copia el archivo a /public (PNG o WebP con fondo transparente se ve mejor)
+// y cambia esta ruta, por ejemplo: "/motor.png"
+const MOTOR_IMG = "/motor.svg";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} · OptimusByte</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="auth-shell">
+      <!-- Panel visual -->
+      <aside class="auth-visual" aria-hidden="false">
+        <a href="/" class="auth-logo" aria-label="OptimusByte, ir al inicio">
+          <img src="/images/logo.png" alt="OptimusByte" class="auth-logo-img" />
+        </a>
+
+        <div class="auth-visual-copy">
+          <p class="auth-eyebrow">Área de clientes y técnicos</p>
+          <h2>Tu vehículo, <span>siempre al día</span></h2>
+          <p class="auth-visual-lead">
+            Consulta el estado de tus órdenes, el historial de cada vehículo y agenda tus servicios desde un solo lugar.
+          </p>
+        </div>
+
+        <div class="auth-motor">
+          <img src="./img/motor.png" alt="Motor" width="640" height="440" />
+        </div>
+
+        <ul class="auth-points">
+          <li>Estado de tu orden en tiempo real</li>
+          <li>Historial completo de tu vehículo</li>
+          <li>Reservas y cotizaciones en línea</li>
+        </ul>
+      </aside>
+
+      <!-- Panel del formulario -->
+      <main class="auth-panel">
+        <div class:list={["auth-card", { wide }]}>
+          <a href="/" class="auth-back">&larr; Volver al inicio</a>
+          <a href="/" style="display:inline-block; margin-bottom: 12px;">
+            <img src="/images/logo.png" alt="OptimusByte" class="auth-brand-img" />
+          </a>
+          <p class="auth-eyebrow auth-eyebrow--form">Bienvenido</p>
+          <h1 class="auth-title">{title}</h1>
+          <slot />
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
